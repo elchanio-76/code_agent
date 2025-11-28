@@ -78,41 +78,50 @@ def main():
         schema_get_file_content,
         schema_write_file,
         schema_run_python_file
-    ]
-)
+    ])
 
-    response = client.models.generate_content(
-        model="gemini-2.0-flash-001", 
-        contents=messages,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            tools=[available_functions]
-            )
-    )
-    prompt_tokens = response.usage_metadata.prompt_token_count
-    response_tokens = response.usage_metadata.candidates_token_count
-    # print(response)
-    if response.function_calls:
-        if isinstance(response.function_calls, list):
-            for f in response.function_calls:
+    done = False
+    count = 0
+    while not done and count<20:
+        response = client.models.generate_content(
+            model="gemini-2.0-flash-001", 
+            contents=messages,
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT,
+                tools=[available_functions]
+                )
+        )
+        prompt_tokens = response.usage_metadata.prompt_token_count
+        response_tokens = response.usage_metadata.candidates_token_count
+        # print(response)
+        messages.append(response.candidates[0].content)
+
+        if response.function_calls:
+            function_calls = response.function_calls if isinstance(response.function_calls, list) else [response.function_calls]
+            
+            # Collect all function responses for this turn
+            function_response_parts = []
+            for f in function_calls:
                 print(f"Calling function: {f.name}({f.args})")
                 function_call_result = call_function(f, verbose)
-                if function_call_result.parts[0].function_response.response:
-                    messages.append(function_call_result.parts[0].function_response.response)
-                else:
-                    raise ValueError("Error: no response from function call")
+                function_response_parts.extend(function_call_result.parts)
                 if verbose:
                     print(f"-> {function_call_result.parts[0].function_response.response}")
-                
+            
+            # Append all function responses as a single content block
+            messages.append(types.Content(
+                role="tool",
+                parts=function_response_parts
+            ))
         else:
-            print(f"Calling function: {response.function_calls.name}({response.function_calls.args})")
-    else:
-        print(response.text)
+            print(response.text)
+        count += 1
+        done = response.text is not None and response.function_calls is None
 
-    if verbose:
-        print(f"User prompt: {prompt}")
-        print(f"Prompt tokens: {prompt_tokens}")
-        print(f"Response tokens: {response_tokens}")
+        if verbose:
+            print(f"User prompt: {prompt}")
+            print(f"Prompt tokens: {prompt_tokens}")
+            print(f"Response tokens: {response_tokens}")
 
 if __name__ == "__main__":
     main()
