@@ -64,7 +64,6 @@ def main():
             else:
                 print(f"Unknown argument: {arg}")
                 sys.exit(1)
-
     messages = [
         types.Content(
             parts=[types.Part(text=prompt)],
